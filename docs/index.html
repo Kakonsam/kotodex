@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MatkizScanner</title>
+<link rel="icon" href="icon.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f6f6; --card: #ffffff; --text: #222; --muted: #6b6b6b; --line: #e2e2e2;
+    --soft: #ececec; --accent: #c26a1e; --danger: #b3261e; --btn: #222; --btn-text: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212; --card: #1c1c1c; --text: #e8e8e8; --muted: #a0a0a0; --line: #2e2e2e;
+      --soft: #262626; --accent: #e08a3c; --danger: #f2b8b5; --btn: #e8e8e8; --btn-text: #1a1a1a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1100px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; }
+  .logo img { width: 34px; height: 34px; border-radius: 50%; background: #f4efe6; }
+  nav { display: flex; gap: 4px; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; }
+  nav button.on { background: var(--soft); color: var(--text); }
+  .grow { flex: 1; }
+  .me { color: var(--muted); font-size: 14px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  button.b { background: var(--btn); color: var(--btn-text); border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  button.o { background: none; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button.t { background: none; border: 0; color: var(--accent); padding: 4px 6px; font: inherit; cursor: pointer; }
+  button.t.del { color: var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card .pic { aspect-ratio: 1; background: var(--soft); display: flex; align-items: center; justify-content: center; }
+  .card .pic img { width: 100%; height: 100%; object-fit: contain; padding: 10px; }
+  .card .body { padding: 10px 12px 12px; }
+  .title { font-weight: 600; font-size: 16px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .comments { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+  .cm { font-size: 14px; padding: 3px 0; display: flex; gap: 6px; align-items: baseline; }
+  .cm b { white-space: nowrap; }
+  .cm .x { margin-left: auto; }
+  .cform { display: flex; gap: 6px; margin-top: 6px; }
+  .cform input { flex: 1; min-width: 0; padding: 6px 8px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .list .item { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  .list .item img { width: 96px; height: 96px; object-fit: contain; background: var(--soft); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  td, th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .adm { display: flex; gap: 4px; justify-content: flex-end; }
+  .adm input { width: 70px; padding: 4px 6px; }
+  .note { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+  .modal.show { display: flex; }
+  .dialog { background: var(--card); border-radius: 14px; padding: 20px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; }
+  .dialog h3 { margin: 0 0 4px; }
+  .center { text-align: center; }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--btn); color: var(--btn-text);
+           padding: 10px 16px; border-radius: 10px; max-width: 90vw; display: none; z-index: 20; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo"><img src="icon.png" alt="">MatkizScanner</div>
+    <nav>
+      <button data-tab="gallery" class="on">Галерея</button>
+      <button data-tab="contest">Кот дня</button>
+      <button data-tab="players">Игроки</button>
+    </nav>
+    <div class="grow"></div>
+    <span class="me" id="me"></span>
+    <button class="o" id="authBtn">Войти</button>
+  </div>
+</header>
+
+<main id="view"></main>
+
+<div class="modal" id="loginModal">
+  <div class="dialog">
+    <h3 id="loginTitle">Вход</h3>
+    <button class="o" id="googleBtn">Войти через Google</button>
+    <div class="center sub">или по почте</div>
+    <input id="nickIn" placeholder="Ник" style="display:none">
+    <input id="emailIn" type="email" placeholder="Почта">
+    <input id="passIn" type="password" placeholder="Пароль (минимум 6 символов)">
+    <div id="loginErr" class="sub" style="color:var(--danger)"></div>
+    <button class="b" id="loginGo">Войти</button>
+    <button class="t" id="loginSwitch">Нет аккаунта? Зарегистрироваться</button>
+    <button class="t" id="loginClose">Закрыть</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const SUPABASE_URL = "https://nseomuwtwhgfirnhyajo.supabase.co";
+const SUPABASE_KEY = "sb_publishable_a82hLK0RqSGri2bPwdvtIg_ptYRgJBA";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let user = null, profile = null, tab = "gallery";
+const view = document.getElementById("view");
+
+// ---------- helpers ----------
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function plural(n, a, b, c) { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c); }
+const pts = n => `${n} ${plural(n, "балл", "балла", "баллов")}`;
+const vts = n => `${n} ${plural(n, "голос", "голоса", "голосов")}`;
+const day = iso => (iso || "").slice(0, 10).split("-").reverse().join(".");
+const todayKyiv = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(new Date());
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", 3500);
+}
+function errText(e) {
+  const m = (e && (e.message || e.error_description)) || String(e);
+  if (/Invalid login credentials/i.test(m)) return "Неверная почта или пароль";
+  if (/already registered/i.test(m)) return "Эта почта уже зарегистрирована";
+  if (/Email not confirmed/i.test(m)) return "Почта не подтверждена";
+  if (/Password should be/i.test(m)) return "Пароль слишком короткий";
+  if (/duplicate key/i.test(m)) return "Уже есть";
+  if (/row-level security/i.test(m)) return "Нет прав на это действие";
+  return m;
+}
+const isAdmin = () => !!(profile && profile.is_admin);
+
+// ---------- auth ----------
+async function loadProfile() {
+  const { data: { session } } = await sb.auth.getSession();
+  user = session ? session.user : null;
+  profile = null;
+  if (user) {
+    const { data } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    profile = data;
+  }
+  document.getElementById("me").textContent = profile ? `${profile.nickname} · ${pts(profile.points)}` + (isAdmin() ? " · админ" : "") : "";
+  document.getElementById("authBtn").textContent = user ? "Выйти" : "Войти";
+}
+
+let registerMode = false;
+function setRegister(on) {
+  registerMode = on;
+  document.getElementById("loginTitle").textContent = on ? "Регистрация" : "Вход";
+  document.getElementById("nickIn").style.display = on ? "" : "none";
+  document.getElementById("loginGo").textContent = on ? "Зарегистрироваться" : "Войти";
+  document.getElementById("loginSwitch").textContent = on ? "Уже есть аккаунт? Войти" : "Нет аккаунта? Зарегистрироваться";
+  document.getElementById("loginErr").textContent = "";
+}
+document.getElementById("authBtn").onclick = async () => {
+  if (user) { await sb.auth.signOut(); await refresh(); toast("Вы вышли"); return; }
+  setRegister(false);
+  document.getElementById("loginModal").classList.add("show");
+};
+document.getElementById("loginClose").onclick = () => document.getElementById("loginModal").classList.remove("show");
+document.getElementById("loginSwitch").onclick = () => setRegister(!registerMode);
+document.getElementById("googleBtn").onclick = () =>
+  sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+document.getElementById("loginGo").onclick = async () => {
+  const email = document.getElementById("emailIn").value.trim();
+  const password = document.getElementById("passIn").value;
+  const err = document.getElementById("loginErr");
+  err.textContent = "";
+  try {
+    if (registerMode) {
+      const name = document.getElementById("nickIn").value.trim() || email.split("@")[0];
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
+      if (error) throw error;
+      if (!data.session) { err.style.color = "var(--accent)"; err.textContent = "Письмо с подтверждением отправлено на почту."; return; }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
+    document.getElementById("loginModal").classList.remove("show");
+    await refresh();
+  } catch (e) { err.style.color = "var(--danger)"; err.textContent = errText(e); }
+};
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  render();
+});
+async function refresh() { await loadProfile(); await render(); }
+async function render() {
+  view.innerHTML = '<div class="empty">Загрузка…</div>';
+  try {
+    if (tab === "gallery") await renderGallery();
+    else if (tab === "contest") await renderContest();
+    else await renderPlayers();
+  } catch (e) { view.innerHTML = `<div class="empty">Ошибка: ${esc(errText(e))}</div>`; }
+}
+
+// ---------- gallery ----------
+async function renderGallery() {
+  const { data: posts, error } = await sb.from("posts").select("*").order("created_at", { ascending: false }).limit(200);
+  if (error) throw error;
+  if (!posts.length) { view.innerHTML = '<div class="empty">Пока никто ничего не опубликовал.</div>'; return; }
+  const ids = posts.map(p => p.id);
+  const { data: comments } = await sb.from("comments").select("*").in("post_id", ids).order("created_at");
+  const byPost = {};
+  (comments || []).forEach(c => (byPost[c.post_id] ||= []).push(c));
+
+  view.innerHTML = '<p class="note">Публиковать котов можно только из приложения. Здесь можно смотреть, комментировать и дарить баллы.</p><div class="grid" id="grid"></div>';
+  const grid = document.getElementById("grid");
+  for (const p of posts) {
+    const mine = user && p.user_id === user.id;
+    const cs = byPost[p.id] || [];
+    const el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML = `
+      <div class="pic"><img loading="lazy" src="${esc(p.image_url)}" alt="${esc(p.cat_name)}"></div>
+      <div class="body">
+        <div class="title">${esc(p.cat_name)}</div>
+        <div class="sub">${esc(p.nickname)} · ${day(p.created_at)}</div>
+        <div class="row">
+          ${user && !mine ? '<button class="t" data-act="gift">Подарить баллы</button>' : ""}
+          ${mine || isAdmin() ? '<button class="t del" data-act="delpost">Удалить</button>' : ""}
+        </div>
+        <div class="comments">
+          ${cs.map(c => `<div class="cm"><b>${esc(c.nickname)}</b><span>${esc(c.body)}</span>
+             ${user && (c.user_id === user.id || isAdmin()) ? `<button class="t del x" data-del="${c.id}">✕</button>` : ""}</div>`).join("")}
+          ${user ? `<div class="cform"><input maxlength="300" placeholder="Комментарий…"><button class="o">Отправить</button></div>`
+                 : (cs.length ? "" : '<div class="sub">Комментариев пока нет.</div>')}
+        </div>
+      </div>`;
+    el.querySelector('[data-act="gift"]')?.addEventListener("click", () => gift(p));
+    el.querySelector('[data-act="delpost"]')?.addEventListener("click", async () => {
+      if (!confirm(`Удалить «${p.cat_name}»?`)) return;
+      const { error } = await sb.from("posts").delete().eq("id", p.id);
+      if (error) return toast(errText(error));
+      el.remove();
+    });
+    el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+      const { error } = await sb.from("comments").delete().eq("id", b.dataset.del);
+      if (error) return toast(errText(error));
+      b.parentElement.remove();
+    }));
+    const form = el.querySelector(".cform");
+    if (form) {
+      const input = form.querySelector("input"), send = form.querySelector("button");
+      const submit = async () => {
+        const body = input.value.trim();
+        if (!body) return;
+        send.disabled = true;
+        const { error } = await sb.from("comments").insert({ post_id: p.id, user_id: user.id, body });
+        send.disabled = false;
+        if (error) return toast(errText(error));
+        input.value = "";
+        render();
+      };
+      send.onclick = submit;
+      input.onkeydown = e => { if (e.key === "Enter") submit(); };
+    }
+    grid.appendChild(el);
+  }
+}
+
+async function gift(p) {
+  const n = parseInt(prompt(`Сколько баллов подарить игроку ${p.nickname}? У вас ${profile ? profile.points : 0}.`), 10);
+  if (!n || n <= 0) return;
+  const { error } = await sb.rpc("donate", { to_user: p.user_id, amount: n });
+  if (error) return toast(errText(error));
+  toast(`Подарено: ${pts(n)}`);
+  await loadProfile();
+}
+
+// ---------- contest ----------
+async function renderContest() {
+  if (user) { await sb.rpc("finalize_contests"); }
+  const today = todayKyiv();
+  const [{ data: win }, { data: entries, error }, { data: votes }] = await Promise.all([
+    sb.from("contest_prizes").select("*").not("user_id", "is", null).order("day", { ascending: false }).limit(1),
+    sb.from("contest_entries").select("*").eq("day", today).order("created_at"),
+    sb.from("contest_votes").select("entry_id,voter_id").eq("day", today),
+  ]);
+  if (error) throw error;
+  const counts = {};
+  (votes || []).forEach(v => counts[v.entry_id] = (counts[v.entry_id] || 0) + 1);
+  const myVote = user ? (votes || []).find(v => v.voter_id === user.id)?.entry_id : null;
+  entries.sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+
+  let html = "";
+  if (win && win.length) {
+    const w = win[0];
+    html += `<div class="list"><div class="item"><img src="${esc(w.image_url)}" alt="">
+      <div><div class="sub" style="color:var(--accent)">Последний победитель · ${day(w.day)}</div>
+      <div class="title">${esc(w.cat_name)}</div><div class="sub">${esc(w.nickname)} · ${vts(w.votes)}</div></div></div></div>`;
+  }
+  html += `<h3>Сегодня, ${day(today)}</h3>
+    <p class="note">Котов выставляют из приложения. Один голос в день и только за чужого кота. Конкурс состоится от 3 участников, победитель получает 50 баллов. Итоги — после полуночи по Киеву.<br>
+    Участников: ${entries.length}${entries.length >= 3 ? " — конкурс состоится." : " из 3 необходимых."}</p>`;
+  if (!entries.length) html += '<div class="empty">Сегодня ещё никто не участвует.</div>';
+  html += '<div class="list" id="entries"></div>';
+  view.innerHTML = html;
+
+  const box = document.getElementById("entries");
+  for (const e of entries) {
+    const c = counts[e.id] || 0;
+    let action = "";
+    if (user) {
+      if (e.user_id === user.id) action = '<span class="sub">Ваш кот</span>';
+      else if (myVote === e.id) action = '<span class="sub" style="color:var(--accent)">Ваш голос</span>';
+      else if (!myVote) action = '<button class="o" data-act="vote">Голосовать</button>';
+    }
+    if (isAdmin()) action += ' <button class="t del" data-act="delentry">Убрать</button>';
+    const el = document.createElement("div");
+    el.className = "item";
+    el.innerHTML = `<img src="${esc(e.image_url)}" alt=""><div><div class="title">${esc(e.cat_name)}</div>
+      <div class="sub">${esc(e.nickname)}</div><div><b>${vts(c)}</b></div><div class="row">${action}</div></div>`;
+    el.querySelector('[data-act="vote"]')?.addEventListener("click", async () => {
+      const { error } = await sb.from("contest_votes").insert({ voter_id: user.id, entry_id: e.id });
+      if (error) return toast(error.code === "23505" ? "Вы уже голосовали сегодня" : errText(error));
+      render();
+    });
+    el.querySelector('[data-act="delentry"]')?.addEventListener("click", async () => {
+      if (!confirm(`Убрать «${e.cat_name}» с конкурса?`)) return;
+      const { error } = await sb.from("contest_entries").delete().eq("id", e.id);
+      if (error) return toast(errText(error));
+      render();
+    });
+    box.appendChild(el);
+  }
+}
+
+// ---------- players ----------
+async function renderPlayers() {
+  const { data, error } = await sb.from("profiles").select("id,nickname,points").order("points", { ascending: false }).limit(200);
+  if (error) throw error;
+  const admin = isAdmin();
+  view.innerHTML = `${admin ? '<p class="note">Режим администратора: введите число и нажмите «+» или «−», чтобы начислить или списать баллы.</p>' : ""}
+    <table><thead><tr><th>#</th><th>Игрок</th><th class="num">Баллы</th>${admin ? "<th></th>" : ""}</tr></thead><tbody id="rows"></tbody></table>`;
+  const rows = document.getElementById("rows");
+  data.forEach((p, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${i + 1}</td><td>${esc(p.nickname)}</td><td class="num">${p.points}</td>
+      ${admin ? '<td><div class="adm"><input type="number" min="1" value="10"><button class="o" data-d="1">+</button><button class="o" data-d="-1">−</button></div></td>' : ""}`;
+    tr.querySelectorAll("[data-d]").forEach(b => b.addEventListener("click", async () => {
+      const n = parseInt(tr.querySelector("input").value, 10);
+      if (!n || n <= 0) return;
+      const { data: res, error } = await sb.rpc("admin_add_points", { target: p.id, delta: n * parseInt(b.dataset.d, 10) });
+      if (error) return toast(errText(error));
+      tr.querySelector(".num").textContent = res;
+      toast(`${p.nickname}: ${pts(res)}`);
+      if (user && p.id === user.id) loadProfile();
+    }));
+    rows.appendChild(tr);
+  });
+}
+
+sb.auth.onAuthStateChange((event) => { if (event === "SIGNED_IN" || event === "SIGNED_OUT") refresh(); });
+refresh();
+</script>
+</body>
+</html>
