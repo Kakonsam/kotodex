@@ -2,16 +2,24 @@ package com.catdex.app
 
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -19,115 +27,126 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
 
-sealed interface Screen {
-    data object Collection : Screen
-    data object Camera : Screen
-    data class Result(val photo: Bitmap) : Screen
-    data class Detail(val id: String) : Screen
+sealed interface Overlay {
+    data object Camera : Overlay
+    data class Result(val photo: Bitmap, val fromCamera: Boolean) : Overlay
+    data class Detail(val id: String) : Overlay
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { CatDexTheme { CatDexApp() } }
+        setContent { AppTheme { MatkizApp() } }
     }
 }
 
 @Composable
-fun CatDexTheme(content: @Composable () -> Unit) {
-    val orange = Color(0xFFFF8A3D)
-    val scheme = if (isSystemInDarkTheme()) darkColorScheme(
-        primary = orange, onPrimary = Color(0xFF2B1400),
-        primaryContainer = Color(0xFF5A2C00), onPrimaryContainer = Color(0xFFFFDCC4),
-        secondary = Color(0xFFFFB68A), background = Color(0xFF17120F), surface = Color(0xFF17120F),
-        surfaceVariant = Color(0xFF2A221D),
-    ) else lightColorScheme(
-        primary = Color(0xFFE8701A), onPrimary = Color.White,
-        primaryContainer = Color(0xFFFFDCC4), onPrimaryContainer = Color(0xFF331200),
-        secondary = Color(0xFF8A5A3B), background = Color(0xFFFFF8F4), surface = Color(0xFFFFF8F4),
-        surfaceVariant = Color(0xFFF6E7DD),
-    )
+fun AppTheme(content: @Composable () -> Unit) {
+    val scheme = if (isSystemInDarkTheme()) {
+        darkColorScheme(
+            primary = Color(0xFFE8E8E8),
+            onPrimary = Color(0xFF1A1A1A),
+            secondary = Color(0xFFE08A3C),
+            background = Color(0xFF121212),
+            surface = Color(0xFF121212),
+            surfaceVariant = Color(0xFF242424),
+            onSurfaceVariant = Color(0xFFA8A8A8),
+            outline = Color(0xFF3A3A3A),
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF222222),
+            onPrimary = Color.White,
+            secondary = Color(0xFFC26A1E),
+            background = Color(0xFFF6F6F6),
+            surface = Color(0xFFF6F6F6),
+            surfaceVariant = Color(0xFFE9E9E9),
+            onSurfaceVariant = Color(0xFF666666),
+            outline = Color(0xFFD0D0D0),
+        )
+    }
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
 @Composable
-fun CatDexApp() {
+fun MatkizApp() {
     val context = LocalContext.current
-    val repo = remember { CatRepository(context.applicationContext) }
-    val processor = remember { CatProcessor(context.applicationContext) }
-    val scope = rememberCoroutineScope()
-
-    var cats by remember { mutableStateOf<List<CatEntry>>(emptyList()) }
-    var loaded by remember { mutableStateOf(false) }
-    var screen by remember { mutableStateOf<Screen>(Screen.Collection) }
+    val state = remember { AppState(context.applicationContext) }
+    var tab by remember { mutableStateOf(0) }
+    var overlay by remember { mutableStateOf<Overlay?>(null) }
 
     LaunchedEffect(Unit) {
-        cats = repo.load()
-        loaded = true
+        state.load()
+        val msg = state.syncWithServer()
+        if (msg != null) Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
     }
 
-    BackHandler(enabled = screen != Screen.Collection) {
-        screen = if (screen is Screen.Result) Screen.Camera else Screen.Collection
+    BackHandler(enabled = overlay != null || tab != 0) {
+        val o = overlay
+        if (o == null) {
+            tab = 0
+        } else if (o is Overlay.Result) {
+            overlay = Overlay.Camera
+        } else {
+            overlay = null
+        }
     }
 
-    AnimatedContent(
-        targetState = screen,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
-        contentKey = { it::class },
-        label = "screens",
-    ) { s ->
-        when (s) {
-            Screen.Collection -> CollectionScreen(
-                cats = cats,
-                loaded = loaded,
-                repo = repo,
-                onScan = { screen = Screen.Camera },
-                onOpen = { screen = Screen.Detail(it.id) },
-            )
-
-            Screen.Camera -> CameraScreen(
-                onPhoto = { screen = Screen.Result(it) },
-                onClose = { screen = Screen.Collection },
-            )
-
-            is Screen.Result -> ResultScreen(
-                photo = s.photo,
-                processor = processor,
-                onRetry = { screen = Screen.Camera },
-                onSave = { bmp, name, cutout ->
-                    scope.launch {
-                        cats = repo.add(cats, bmp, name, cutout)
-                        screen = Screen.Detail(cats.first().id)
-                    }
-                },
-            )
-
-            is Screen.Detail -> {
-                val cat = cats.find { it.id == s.id }
-                if (cat == null) {
-                    LaunchedEffect(Unit) { screen = Screen.Collection }
-                } else {
-                    DetailScreen(
-                        cat = cat,
-                        repo = repo,
-                        onBack = { screen = Screen.Collection },
-                        onRename = { name -> scope.launch { cats = repo.rename(cats, cat.id, name) } },
-                        onDelete = {
-                            scope.launch {
-                                cats = repo.delete(cats, cat.id)
-                                screen = Screen.Collection
-                            }
-                        },
+    when (val o = overlay) {
+        null -> Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = tab == 0, onClick = { tab = 0 },
+                        icon = { Icon(Icons.Default.Home, null) }, label = { Text("Коллекция") },
                     )
+                    NavigationBarItem(
+                        selected = tab == 1, onClick = { tab = 1 },
+                        icon = { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Галерея") },
+                    )
+                    NavigationBarItem(
+                        selected = tab == 2, onClick = { tab = 2 },
+                        icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Настройки") },
+                    )
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(bottom = pad.calculateBottomPadding())) {
+                when (tab) {
+                    0 -> CollectionScreen(
+                        state = state,
+                        onScan = { overlay = Overlay.Camera },
+                        onOpen = { overlay = Overlay.Detail(it.id) },
+                    )
+                    1 -> GalleryScreen(state)
+                    else -> SettingsScreen(state)
                 }
             }
         }
+
+        Overlay.Camera -> CameraScreen(
+            onPhoto = { bmp, fromCamera -> overlay = Overlay.Result(bmp, fromCamera) },
+            onClose = { overlay = null },
+        )
+
+        is Overlay.Result -> ResultScreen(
+            state = state,
+            photo = o.photo,
+            fromCamera = o.fromCamera,
+            onRetry = { overlay = Overlay.Camera },
+            onSaved = { id -> overlay = Overlay.Detail(id) },
+        )
+
+        is Overlay.Detail -> DetailScreen(
+            state = state,
+            id = o.id,
+            onBack = { overlay = null },
+        )
     }
 }
