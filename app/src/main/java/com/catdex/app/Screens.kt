@@ -15,15 +15,13 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -95,6 +93,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -516,17 +515,23 @@ fun ResultScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                     ) {
                         if (s.cutout) Checkerboard(Modifier.fillMaxSize())
-                        AnimatedVisibility(
-                            visible = shown,
-                            enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 300f)) + fadeIn(),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Image(
-                                s.image.asImageBitmap(), name,
-                                contentScale = if (s.cutout) ContentScale.Fit else ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().padding(if (s.cutout) 16.dp else 0.dp),
-                            )
-                        }
+                        val pop by animateFloatAsState(
+                            targetValue = if (shown) 1f else 0f,
+                            animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
+                            label = "pop",
+                        )
+                        Image(
+                            s.image.asImageBitmap(), name,
+                            contentScale = if (s.cutout) ContentScale.Fit else ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = pop
+                                    scaleY = pop
+                                    alpha = pop.coerceIn(0f, 1f)
+                                }
+                                .padding(if (s.cutout) 16.dp else 0.dp),
+                        )
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
