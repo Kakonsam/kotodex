@@ -14,7 +14,7 @@ if not exist "%ANDROID_HOME%" (
 set "SDK=%ANDROID_HOME:\=/%"
 echo sdk.dir=%SDK%> local.properties
 
-echo Сборка Котодекса... (первый раз 5-10 минут)
+echo Сборка MatkizScanner... (первый раз 5-10 минут)
 call gradlew.bat assembleRelease
 if errorlevel 1 (
   echo Сборка не удалась.
@@ -22,7 +22,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-copy /y "app\build\outputs\apk\release\app-release.apk" "Kotodex.apk" >nul
+copy /y "app\build\outputs\apk\release\app-release.apk" "MatkizScanner.apk" >nul
 echo.
-echo Готово! Файл Kotodex.apk лежит в этой папке.
+echo Готово! Файл MatkizScanner.apk лежит в этой папке.
 pause
